@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Create a new staging tree as the desktop user. Never patch the running application.
+set -euo pipefail
+umask 077
+[[ $# == 2 && $EUID != 0 ]] || { echo "Usage: ./stage-ofc /opt/openfreezecenter/ofc NEW_DIRECTORY" >&2; exit 1; }
+repo=$(dirname "$(realpath "$0")")
+src=$(realpath -e "$1")
+mkdir -- "$2"
+work=$(realpath -e "$2")
+cd "$work"
+mkdir original ofc
+cp "$src"/*.py original/
+cp original/*.py ofc/
+support="$repo/openfreezecenter"
+if sha256sum --check --strict --status "$support/backup.sha256"; then
+    patch -p1 --batch -F 0 -d ofc < "$support/gf63.patch"
+fi
+sha256sum --check --strict --quiet "$support/gf63.sha256"
+/usr/bin/python3 -IBS "$repo/ofc_compat.py" ofc updated
+cp updated/*.py ofc/
+sha256sum --check --strict --quiet "$support/expected.sha256"
+/usr/bin/python3 -IB "$support/verify.py" "$work"
+mkdir scratch
+export HOME="$work/scratch" XDG_CONFIG_HOME="$work/scratch" XDG_CACHE_HOME="$work/scratch"
+export GSK_RENDERER=cairo GDK_BACKEND=x11 GTK_A11Y=none
+timeout 18 xvfb-run -a dbus-run-session -- /usr/bin/python3 -IB "$support/gui-test.py" "$work"
+echo "Verified corrected sources in $work/ofc"

@@ -1,0 +1,373 @@
+--- original/ec.py
++++ ofc/ec.py
+@@ -101,17 +101,18 @@
+         return self.snapshot()[address]
+ 
+     def write_u8(self, address, value):
+-        value = max(0, min(255, int(value)))
+-        try:
+-            with open(self.path, "r+b") as handle:
+-                handle.seek(address)
+-                handle.write(bytes((value,)))
+-        except OSError as exc:
+-            raise _describe_oserror(exc, self.path, writing=True) from exc
++        self.write_many([(address, value)])
+ 
+     def write_many(self, pairs):
+-        """Write several (address, value) pairs through one open file handle."""
++        # GF63 local edition. Check every entry before opening the EC for writing.
+         pairs = list(pairs)
++        for address, value in pairs:
++            if ((address == 0x98 and value in (2, 130)) or
++                    (address == 0xD4 and value in (13, 141)) or
++                    ((0x72 <= address <= 0x78 or 0x8A <= address <= 0x90)
++                     and 0 <= value <= 150)):
++                continue
++            raise ECError("Unsupported GF63 setting", "Only GF63 fan controls are enabled.")
+         if not pairs:
+             return
+         try:
+--- original/power.py
++++ ofc/power.py
+@@ -32,7 +32,8 @@
+ PCI_DEVICES = "/sys/bus/pci/devices"
+ 
+ NVIDIA_VENDOR = "0x10de"
+-DISPLAY_CLASS = "0x0300"
++DISPLAY_CLASSES = ("0x0300", "0x0302")
++NVML_TEMPERATURE_GPU = 0
+ NVML_LIBRARY = "libnvidia-ml.so.1"
+ NVML_SUCCESS = 0
+ 
+@@ -131,7 +132,7 @@
+ 
+ 
+ class GpuPower:
+-    """Discrete GPU power through NVML, and only while the GPU is awake."""
++    """Read the GPU core temperature and board power from the same device."""
+ 
+     def __init__(self, device_path):
+         self.device_path = device_path
+@@ -139,11 +140,9 @@
+         self._status_path = os.path.join(device_path, "power", "runtime_status")
+         self._nvml = None
+         self._handle = None
+-        self._unavailable = False
+ 
+     @classmethod
+     def detect(cls):
+-        """The first NVIDIA display device, or None if there is not one."""
+         try:
+             entries = sorted(os.listdir(PCI_DEVICES))
+         except OSError:
+@@ -152,73 +151,69 @@
+             path = os.path.join(PCI_DEVICES, entry)
+             if _read_text(os.path.join(path, "vendor")) != NVIDIA_VENDOR:
+                 continue
+-            # The card also presents an audio function; it is not the GPU.
+-            if not (_read_text(os.path.join(path, "class")) or "").startswith(
+-                DISPLAY_CLASS
+-            ):
+-                continue
+-            return cls(path)
+-        return None
+-
+-    def _awake(self):
+-        """Whether the GPU is powered up. Reading this does not wake it."""
+-        status = _read_text(self._status_path)
+-        if status is None:
+-            return True  # no runtime power management: it is always on
+-        return status == "active"
++            device_class = _read_text(os.path.join(path, "class")) or ""
++            if device_class.startswith(DISPLAY_CLASSES):
++                return cls(path)
++        return None
+ 
+     def _open(self):
+-        try:
+-            nvml = ctypes.CDLL(NVML_LIBRARY)
+-        except OSError:
+-            self._unavailable = True
+-            return False
+-
++        nvml = ctypes.CDLL(NVML_LIBRARY)
++        ptr = ctypes.c_void_p
++        uint_out = ctypes.POINTER(ctypes.c_uint)
++        nvml.nvmlInit_v2.argtypes = []
++        nvml.nvmlShutdown.argtypes = []
+         nvml.nvmlDeviceGetHandleByPciBusId_v2.argtypes = [
+-            ctypes.c_char_p,
+-            ctypes.POINTER(ctypes.c_void_p),
++            ctypes.c_char_p, ctypes.POINTER(ptr),
+         ]
+-        nvml.nvmlDeviceGetPowerUsage.argtypes = [
+-            ctypes.c_void_p,
+-            ctypes.POINTER(ctypes.c_uint),
+-        ]
+-
++        nvml.nvmlDeviceGetTemperature.argtypes = [ptr, ctypes.c_uint, uint_out]
++        nvml.nvmlDeviceGetPowerUsage.argtypes = [ptr, uint_out]
+         if nvml.nvmlInit_v2() != NVML_SUCCESS:
+-            self._unavailable = True
+-            return False
+-        handle = ctypes.c_void_p()
+-        if (
+-            nvml.nvmlDeviceGetHandleByPciBusId_v2(self.bus_id.encode(), handle)
+-            != NVML_SUCCESS
+-        ):
+-            nvml.nvmlShutdown()
+-            self._unavailable = True
+-            return False
+-
+-        self._nvml, self._handle = nvml, handle
+-        return True
+-
+-    def read(self):
+-        if self._unavailable:
+-            return None
+-        if not self._awake():
+-            # Let go of it while it sleeps, so nothing of ours is a reason
+-            # for it to stay up.
+-            self.close()
+-            return None
+-        if self._handle is None and not self._open():
+-            return None
+-
+-        milliwatts = ctypes.c_uint()
+-        if self._nvml.nvmlDeviceGetPowerUsage(self._handle, milliwatts) != NVML_SUCCESS:
+-            return None
+-        return _sane(milliwatts.value / 1000.0)
++            return
++        self._nvml = nvml
++        handle = ptr()
++        status = nvml.nvmlDeviceGetHandleByPciBusId_v2(
++            self.bus_id.encode(), ctypes.byref(handle)
++        )
++        if status != NVML_SUCCESS or not handle.value:
++            self.close()
++            return
++        self._handle = handle
++
++    def sample(self):
++        """Return (degrees Celsius, watts), with independent missing values."""
++        if _read_text(self._status_path) != "active":
++            self.close()
++            return None, None
++        try:
++            if self._handle is None:
++                self._open()
++            if self._handle is None:
++                return None, None
++            degrees, milliwatts = ctypes.c_uint(), ctypes.c_uint()
++            temp_rc = self._nvml.nvmlDeviceGetTemperature(
++                self._handle, NVML_TEMPERATURE_GPU, ctypes.byref(degrees)
++            )
++            power_rc = self._nvml.nvmlDeviceGetPowerUsage(
++                self._handle, ctypes.byref(milliwatts)
++            )
++        except (OSError, AttributeError, ctypes.ArgumentError):
++            self.close()
++            return None, None
++        if temp_rc != NVML_SUCCESS and power_rc != NVML_SUCCESS:
++            # Reacquire after a driver reset or an invalidated handle.
++            self.close()
++        temp = degrees.value if temp_rc == NVML_SUCCESS and 0 < degrees.value < 128 else None
++        watts = _sane(milliwatts.value / 1000.0) if power_rc == NVML_SUCCESS else None
++        return temp, watts
++
++    def read(self):
++        return self.sample()[1]
+ 
+     def close(self):
+         if self._nvml is not None:
+             try:
+                 self._nvml.nvmlShutdown()
+-            except OSError:
++            except (OSError, AttributeError, ctypes.ArgumentError):
+                 pass
+         self._nvml = None
+         self._handle = None
+--- original/monitor.py
++++ ofc/monitor.py
+@@ -9,7 +9,7 @@
+ 
+ from gi.repository import GLib, GObject
+ 
+-from .ec import u16, rpm_from_period
++from .ec import u16, rpm_from_period, SimulatedController
+ from .power import PowerMeters
+ 
+ HISTORY_SECONDS = 60
+@@ -111,8 +111,13 @@
+             self.emit("failed", error)
+             return GLib.SOURCE_REMOVE
+ 
+-        gpu_temp = snapshot[hardware.gpu_temp_address]
+-        cpu_watts, gpu_watts = self.meters.read()
++        # GF63 12VE: 0x80 is SYST. Only the simulator supplies GPU temperature here.
++        if isinstance(self.controller, SimulatedController):
++            gpu_temp = snapshot[hardware.gpu_temp_address]
++            cpu_watts, gpu_watts = self.meters.read()
++        else:
++            cpu_watts = self.meters.cpu.read() if self.meters.cpu else None
++            gpu_temp, gpu_watts = self.meters.gpu.sample() if self.meters.gpu else (None, None)
+         reading = Reading(
+             cpu_temp=snapshot[hardware.cpu_temp_address],
+             gpu_temp=gpu_temp if gpu_temp else None,
+--- original/window.py
++++ ofc/window.py
+@@ -16,7 +16,6 @@
+ from .section import Section
+ from .widgets import METRIC_NAMES, LegendSwatch, SensorGraph
+ 
+-BATTERY_CHOICES = [str(value) for value in range(cfg.BATTERY_MIN, cfg.BATTERY_MAX + 1, 5)]
+ 
+ 
+ class ReadingsTable(Gtk.Grid):
+@@ -96,7 +95,7 @@
+             # temperature nor a wattage, and the same word already stands for
+             # a fan that is not turning.
+             self.cells[(key, "now")].set_label(
+-                f"{now}°C" if now is not None else "off"
++                f"{now}°C" if now is not None else "—"
+             )
+             self.cells[(key, "min")].set_label(f"{low}°C" if low < 999 else "—")
+             self.cells[(key, "max")].set_label(f"{high}°C" if high else "—")
+@@ -373,7 +372,7 @@
+     def __init__(self, application, controller, meters=None):
+         super().__init__(
+             application=application,
+-            title="Open Freeze Center",
++            title="Open Freeze Center · GF63",
+             default_width=style.px(560),
+             # No default height. The window takes the height of whatever it
+             # is showing, which is the point of sections that fold away; see
+@@ -519,23 +518,10 @@
+         monitoring.add(chart_box)
+         page.append(monitoring)
+ 
+-        # -- Battery -----------------------------------------------------------
+-        battery = Section(
+-            "Battery",
+-            description="Stopping short of a full charge slows down long-term "
+-            "battery wear.",
+-        )
+-        self.battery_section = battery
+-        self.battery_row = Adw.ComboRow(
+-            title="Charge limit",
+-            subtitle="Percent",
+-            model=Gtk.StringList.new(BATTERY_CHOICES),
+-        )
+-        self.battery_row.connect("notify::selected", self._on_battery_changed)
+-        battery.add(self.battery_row)
+-        page.append(battery)
+-
+-        for section in (cooling, monitoring, battery):
++        # GF63 12VE: 0xE4 is ACPI OSC2, part of the battery capacity calculation.
++        page.append(Gtk.Label(label="GPU temperature via NVIDIA  ·  Charge control disabled on GF63",
++                              wrap=True, css_classes=["dim-label", "caption"]))
++        for section in (cooling, monitoring):
+             section.connect("resized", self._queue_fit)
+ 
+         self._update_summaries()
+@@ -635,9 +621,6 @@
+         # user back onto the firmware curve.
+         try:
+             profiles.apply_profile(self.controller, config)
+-            profiles.apply_battery_threshold(
+-                self.controller, config, config.battery_threshold
+-            )
+         except ECError as error:
+             self._show_error(error)
+             return
+@@ -711,12 +694,6 @@
+         self.booster_row.set_active(config.cooler_booster)
+         self.left_axis.set_selected(cfg.METRIC_ORDER.index(config.graph_left))
+         self.right_axis.set_selected(cfg.METRIC_ORDER.index(config.graph_right))
+-        try:
+-            self.battery_row.set_selected(
+-                BATTERY_CHOICES.index(str(config.battery_threshold))
+-            )
+-        except ValueError:
+-            self.battery_row.set_selected(len(BATTERY_CHOICES) - 1)
+         self._loading = False
+         self._update_summaries()
+         self._queue_fit()
+@@ -748,7 +725,6 @@
+             for section in (
+                 self.cooling_section,
+                 self.monitoring_section,
+-                self.battery_section,
+             ):
+                 section.set_summary("Starting up…")
+             return
+@@ -774,7 +750,7 @@
+                     parts.append(f"{ReadingsTable.watts(watts)}W")
+                 if rpm:
+                     parts.append(str(rpm))
+-                return " ".join(parts) if parts else "off"
++                return " ".join(parts) if parts else "—"
+ 
+             self.monitoring_section.set_summary(
+                 f"CPU {chip(reading.cpu_temp, reading.cpu_watts, reading.cpu_rpm)} · "
+@@ -782,10 +758,6 @@
+             )
+         elif self.monitor is None or self.monitor.latest is None:
+             self.monitoring_section.set_summary("Waiting for the first reading…")
+-
+-        self.battery_section.set_summary(
+-            f"Charging stops at {config.battery_threshold}%"
+-        )
+ 
+     ###########################################################################
+     # Handlers
+@@ -824,23 +796,6 @@
+             Adw.Toast.new(
+                 "Cooler Booster on" if self.config.cooler_booster else "Cooler Booster off"
+             )
+-        )
+-
+-    def _on_battery_changed(self, row, _param):
+-        if self._loading or self.config is None:
+-            return
+-        self.config.battery_threshold = int(BATTERY_CHOICES[row.get_selected()])
+-        self._update_summaries()
+-        cfg.save(self.config)
+-        try:
+-            profiles.apply_battery_threshold(
+-                self.controller, self.config, self.config.battery_threshold
+-            )
+-        except ECError as error:
+-            self._show_error(error)
+-            return
+-        self.toasts.add_toast(
+-            Adw.Toast.new(f"Charging stops at {self.config.battery_threshold}%")
+         )
+ 
+     def _on_axis_changed(self, row, _param, side):
+--- original/profiles.py
++++ ofc/profiles.py
+@@ -62,12 +62,6 @@
+     return (hardware.cooler_booster_address, value)
+ 
+ 
+-def battery_threshold_write(config, threshold):
+-    """Battery threshold is stored with bit 7 set, hence the +128."""
+-    threshold = max(cfg.BATTERY_MIN, min(cfg.BATTERY_MAX, int(threshold)))
+-    return (config.hardware.battery_threshold_address, threshold + 128)
+-
+-
+ def apply_profile(controller, config):
+     """Write the profile, its curve, and the cooler booster state to the EC."""
+     writes = profile_writes(config)
+@@ -79,10 +73,6 @@
+     controller.write_many([cooler_booster_write(config, enabled)])
+ 
+ 
+-def apply_battery_threshold(controller, config, threshold):
+-    controller.write_many([battery_threshold_write(config, threshold)])
+-
+-
+ def read_auto_curve(controller, config):
+     """Read whatever curve the EC currently holds, for 'import from firmware'."""
+     snapshot = controller.snapshot()

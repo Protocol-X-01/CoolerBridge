@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.log
+*.csv
+*.ko
+*.ko.*
+*.bak
+*.orig
+*.rej
+.venv/
+.build/
+
+ofc-review/

@@ -1,0 +1,66 @@
+# CoolerBridge
+
+Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python service reads CPU package and NVIDIA core temperatures and controls the supported MSI kernel switch. The [read-only desktop viewer](sensors/) works independently of the service.
+
+| Event | Response |
+| --- | --- |
+| Either reading reaches 95°C | Request boost and confirm the switch changed |
+| Both stay at or below 60°C for 45 seconds | Release automatic boost |
+| A reading goes missing, a sample is late, or either temperature rises above 60°C | Start the cooldown clock over |
+| The switch was already on, or the user takes manual control | Leave it on |
+| A device check fails or more than one adapter matches | Refuse control |
+
+These settings reproduce a particular laptop's policy. They are **not** general temperature recommendations. Keep firmware, driver and workload thermal protections enabled. The service makes no calibration, charge, profile or shutdown changes. It doesn't set GPU clocks or write raw embedded controller registers.
+
+## Start with a read-only check
+
+Use Linux with systemd, Python 3.10 or newer, the appropriate NVIDIA driver with NVML and a compatible MSI-EC driver. Run as the desktop user from the checkout.
+
+```sh
+./check
+/usr/bin/python3 -IBS coolerbridge.py --check
+```
+
+The JSON temperatures use millidegrees Celsius. A suspended GPU can report `null`. The service skips its NVML request in that state and waits for valid readings before releasing boost. A missing or unreadable OpenFreezeCenter preference also prevents automatic release. Confirm that `manual` is a boolean and `boost` follows the kernel switch before activating the service.
+
+The supported adapter matches the product, MS-16R8 board, 16R8IMS1.107 EC firmware, driver link and NVIDIA 10de:28a1 device at 0000:01:00.0. It requires the Linux x86 package thermal zone. There is no generic write mode. Check the [driver notes](drivers/README.md) before moving the same laptop to another distribution. A different machine needs a reviewed [adapter](PORTING.md).
+
+## Desktop tools
+
+The optional GF63 Sensors viewer needs PyGObject, Pycairo, GTK 4 and libadwaita. The **Cooler Boost** indicator checks the kernel every 400 ms. It reports the actual switch as On, Off or Unknown. Temperatures and CSV recording stay at one sample per second. The JSON field `boost` is true, false or null. The CSV field is True, False or empty. The CPU trace is the EC temperature. The service uses the separate CPU package value.
+
+```sh
+./sensors/gf63-sensors --once
+./sensors/gf63-sensors
+```
+
+OpenFreezeCenter 7 can reapply a saved off preference over a running automatic boost. The [optional compatibility patch](openfreezecenter/README.md) fixes startup and profile changes on this hardware. Apply it to the supported version before using both programs together. Keep the manual switch off for normal automatic operation. If you explicitly stop boost while still hot, the next high sample can enable it again.
+
+## Install the service on the matching laptop
+
+Use a reviewed checkout and one desktop account with a saved OpenFreezeCenter configuration under its home directory. The renderer accepts a conventional login under `/home`. Keep only one fan automation service enabled. An existing `gf63-boost95.service` already performs the original job on Kali. Skip this install there while that service is in use.
+
+```sh
+# Run as the desktop user. Stop here if the identity or sensor checks above failed.
+mkdir -p .build
+/usr/bin/python3 -IBS unit.py "$(id -un)" > .build/coolerbridge.service
+systemd-analyze verify "$PWD/.build/coolerbridge.service"
+sudo install -d -m 755 /usr/local/libexec/coolerbridge
+sudo install -m 644 adapters.py policy.py coolerbridge.py /usr/local/libexec/coolerbridge/
+sudo install -m 644 .build/coolerbridge.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now coolerbridge.service
+systemctl is-enabled coolerbridge.service
+systemctl status coolerbridge.service --no-pager
+journalctl -b -u coolerbridge.service --no-pager -n 20
+```
+
+The service reads one saved manual preference through a read-only directory mount. It can write only the selected boost attribute under sysfs. It checks the identity, switch and manual intent again before release. A service restart forgets ownership, so an active switch at startup remains under manual control. Use ordinary work to verify operation. Avoid heating a machine deliberately to test a threshold.
+
+To stop the service, run `sudo systemctl disable --now coolerbridge.service`. That leaves the switch as found. To remove its files, remove only the three installed Python files and the unit above, then run `sudo systemctl daemon-reload`. Driver removal is separate.
+
+## Tests and provenance
+
+`./check` exercises the policy, synthetic sysfs and unit rendering. `./check --gtk` also runs the viewer tests using Xvfb and a private session bus. The OpenFreezeCenter staging tool has its own simulated startup test. None of these tests changes the physical switch.
+
+The [MSI driver snapshot](drivers/) and [OpenFreezeCenter adaptations](openfreezecenter/) retain separate licenses and attribution. This private project includes no account configuration, telemetry recordings, built kernel modules or signing keys.

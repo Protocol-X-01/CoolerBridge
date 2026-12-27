@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+umask 077
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+/usr/bin/python3 -B -m unittest discover -s tests
+/usr/bin/python3 -IBS unit.py "$(id -un)" > "$work/coolerbridge.service"
+systemd-analyze verify "$work/coolerbridge.service"
+(cd drivers/msi-ec-0.13.112 && sha256sum --check --strict --quiet ../sources.sha256)
+if [[ ${1:-} == --gtk ]]; then
+  cd sensors
+  export HOME="$work" XDG_CONFIG_HOME="$work" XDG_CACHE_HOME="$work" XDG_RUNTIME_DIR="$work"
+  export GSK_RENDERER=cairo GDK_BACKEND=x11 GTK_A11Y=none GF63_TEST_XVFB=1
+  unset DBUS_SESSION_BUS_ADDRESS
+  timeout 20 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest discover -s tests
+fi

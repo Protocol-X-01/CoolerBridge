@@ -1,0 +1,39 @@
+[Unit]
+Description=CoolerBridge automatic laptop boost
+After=systemd-modules-load.service local-fs.target
+Conflicts=gf63-boost95.service
+StartLimitIntervalSec=300
+StartLimitBurst=8
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B -S -u /usr/local/libexec/coolerbridge/coolerbridge.py --monitor @UID@
+Restart=on-failure
+RestartSec=15
+Nice=5
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+RuntimeDirectory=coolerbridge
+RuntimeDirectoryMode=0700
+BindReadOnlyPaths=-@HOME@/.config/openfreezecenter:/run/coolerbridge/ofc
+ProtectKernelTunables=yes
+ReadWritePaths=/sys/devices/platform/msi-ec/cooler_boost
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+DevicePolicy=closed
+DeviceAllow=/dev/nvidiactl rw
+DeviceAllow=/dev/nvidia0 rw
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
