@@ -11,3 +11,17 @@ __pycache__/
 .build/
 
 ofc-review/
+
+# Local settings, generated units and diagnostics
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.service
+config.json
+*.journal
+*.sqlite*
+*.zip
+*.tar*

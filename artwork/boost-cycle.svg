@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 354" width="1080" height="354" role="img" aria-labelledby="title desc">
+  <title id="title">CoolerBridge automatic boost cycle</title>
+  <desc id="desc">Illustrative temperatures. Either sensor reaching 95 degrees Celsius engages boost. Both sensors must remain at or below 60 degrees for 45 continuous seconds before an automatic release. This assumes valid readings and no manual override.</desc>
+  <defs>
+    <linearGradient id="field" x2="0" y2="1">
+      <stop stop-color="#102739"/><stop offset="1" stop-color="#07121e"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#345269" opacity=".25"/>
+    </pattern>
+  </defs>
+  <rect width="1080" height="354" rx="16" fill="url(#field)"/>
+  <rect x="90" y="84" width="942" height="186" fill="url(#grid)"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#edf7fc">
+    <text x="38" y="47" font-size="25" font-weight="bold">Automatic boost</text>
+    <g font-size="18">
+      <text x="308" y="46" fill="#a5bfd0">Illustrative cycle</text>
+      <path d="M632 39h36" stroke="#ffb373" stroke-width="5"/>
+      <text x="680" y="46">CPU package</text>
+      <path d="M859 39h36" stroke="#5ff5e0" stroke-width="5" stroke-dasharray="9 5"/>
+      <text x="908" y="46">GPU core</text>
+    </g>
+    <rect x="582" y="84" width="310" height="186" fill="#54dfc5" opacity=".07"/>
+    <path d="M90 125H1032M90 221H1032" stroke="#89a6b9" stroke-dasharray="5 6"/>
+    <path d="M260 84V285M582 84V270M892 84V285" stroke="#a2bdce" opacity=".6"/>
+    <g font-size="20" font-weight="bold">
+      <text x="24" y="132">95°C</text><text x="24" y="228">60°C</text>
+      <text x="248" y="93" text-anchor="end" fill="#ffbd87">Engage</text>
+      <text x="737" y="163" text-anchor="middle" fill="#65f5db">45 seconds</text>
+      <text x="904" y="93" fill="#65f5db">Release</text>
+    </g>
+    <g stroke-linejoin="round" stroke-width="5" fill="none">
+      <path d="M90 231L139 214 169 179 197 187 260 125 285 115 320 145 359 139 400 169 434 157 480 196 520 192 582 221 626 237 690 229 742 240 805 234 842 241 892 232 940 226 980 214 1032 208" stroke="#ffb373"/>
+      <path d="M90 254L161 229 217 232 265 197 330 181 367 193 413 190 469 218 538 238 582 244 627 252 696 244 752 253 829 245 892 252 948 241 1032 232" stroke="#5ff5e0" stroke-dasharray="10 8"/>
+    </g>
+    <g stroke="#0b1c2a" stroke-width="3">
+      <circle cx="260" cy="125" r="8" fill="#ffb373"/><circle cx="582" cy="221" r="8" fill="#ffb373"/>
+      <circle cx="892" cy="232" r="8" fill="#ffb373"/><circle cx="892" cy="252" r="8" fill="#5ff5e0"/>
+    </g>
+    <rect x="90" y="285" width="942" height="43" rx="8" fill="#203649"/>
+    <path d="M260 285H892V328H260Z" fill="#88f2df"/>
+    <g font-size="18" font-weight="bold" text-anchor="middle">
+      <text x="175" y="313">Off</text><text x="576" y="313" fill="#0c2935">Boost on</text><text x="962" y="313">Off</text>
+    </g>
+  </g>
+</svg>

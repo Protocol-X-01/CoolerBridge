@@ -1,0 +1,18 @@
+CoolerBridge
+Copyright 2026 Protocol-X
+
+The root LICENSE covers the independent CoolerBridge service, its tests,
+and original documentation and tooling. The components below retain
+their own terms. The root restrictions do not apply to them.
+
+MSI-EC
+The driver in drivers/msi-ec-0.13.112/ retains its upstream notices and
+GPL terms. See drivers/msi-ec-0.13.112/LICENSE, the source file headers
+and drivers/README.md.
+
+Open Freeze Center 7.0
+The adapted viewer in sensors/ and the OpenFreezeCenter integration
+(openfreezecenter/, ofc_compat.py and stage-ofc) are under the GNU
+Affero General Public License v3. See openfreezecenter/LICENSE and
+openfreezecenter/README.md for the upstream revision and changes.
+The GF63 adaptations were made by Protocol-X on 27 December 2026.

@@ -1,14 +1,20 @@
-# CoolerBridge
+![CoolerBridge — Automatic cooling for Linux](artwork/coolerbridge.webp)
 
 Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python service reads CPU package and NVIDIA core temperatures and controls the supported MSI kernel switch. The [read-only desktop viewer](sensors/) works independently of the service.
+
+![Example boost cycle with CPU and GPU temperatures and the 45-second cooldown](artwork/boost-cycle.svg)
+
+## When the fan changes speed
 
 | Event | Response |
 | --- | --- |
 | Either reading reaches 95°C | Request boost and confirm the switch changed |
 | Both stay at or below 60°C for 45 seconds | Release automatic boost |
-| A reading goes missing, a sample is late, or either temperature rises above 60°C | Start the cooldown clock over |
+| A reading goes missing, a sample takes over 1.5 seconds, the sample interval exceeds 2 seconds, or either reading rises above 60°C | Start the cooldown clock over |
 | The switch was already on, or the user takes manual control | Leave it on |
 | A device check fails or more than one adapter matches | Refuse control |
+
+The chart uses illustrative readings. The service samples the CPU package and NVIDIA core every 500 ms under normal load. The 95°C setting controls the fan. Separate workload stop limits belong to the application running the workload.
 
 These settings reproduce a particular laptop's policy. They are **not** general temperature recommendations. Keep firmware, driver and workload thermal protections enabled. The service makes no calibration, charge, profile or shutdown changes. It doesn't set GPU clocks or write raw embedded controller registers.
 
@@ -38,7 +44,7 @@ OpenFreezeCenter 7 can reapply a saved off preference over a running automatic b
 
 ## Install the service on the matching laptop
 
-Use a reviewed checkout and one desktop account with a saved OpenFreezeCenter configuration under its home directory. The renderer accepts a conventional login under `/home`. Keep only one fan automation service enabled. An existing `gf63-boost95.service` already performs the original job on Kali. Skip this install there while that service is in use.
+Use a reviewed checkout and one desktop account with a saved OpenFreezeCenter configuration under its home directory. The renderer accepts a conventional login under `/home`. Keep only one fan automation service enabled. If `gf63-boost95.service` is already running, skip installation. It implements the same temperature thresholds and cooldown. The two units conflict by design.
 
 ```sh
 # Run as the desktop user. Stop here if the identity or sensor checks above failed.
@@ -63,4 +69,10 @@ To stop the service, run `sudo systemctl disable --now coolerbridge.service`. Th
 
 `./check` exercises the policy, synthetic sysfs and unit rendering. `./check --gtk` also runs the viewer tests using Xvfb and a private session bus. The OpenFreezeCenter staging tool has its own simulated startup test. None of these tests changes the physical switch.
 
-The [MSI driver snapshot](drivers/) and [OpenFreezeCenter adaptations](openfreezecenter/) retain separate licenses and attribution. This private project includes no account configuration, telemetry recordings, built kernel modules or signing keys.
+## Licensing
+
+You can use CoolerBridge free of charge. The [Protocol-X licence](LICENSE) requires prior written permission for copying, modification, redistribution, sublicensing or selling copies of the original project. See the [component notices](NOTICE) for exceptions. The [MSI driver](drivers/README.md) retains its GPL terms. The [OpenFreezeCenter integration](openfreezecenter/README.md) and sensor viewer retain AGPL v3 terms.
+
+## Sharing diagnostics
+
+Keep generated service units, OpenFreezeCenter settings, recordings and logs local. A rendered unit contains the desktop account’s home path and numeric user ID. When reporting a problem, share only the relevant symptom, hardware model, driver version and redacted error message.
