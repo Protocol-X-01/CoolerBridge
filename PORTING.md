@@ -1,6 +1,6 @@
 # Porting CoolerBridge
 
-Keep the temperature policy independent of sensor discovery and hardware control. The current release ships one write-capable adapter. A new make requires a new implementation.
+Keep the temperature policy independent of sensor discovery and hardware control. The Linux service ships one write-capable adapter. The separate Windows preview uses opt-in MSI Center UI automation on the same laptop family. See windows/README.md for its limits. A new make requires a new implementation.
 
 1. Identify a documented kernel interface that can read the current boost state and explicitly set it. Check what the driver actually controls. If only a duty cycle or power profile is available, start with a read-only monitor.
 2. Implement the `Adapter` interface in `adapters.py`. Match exact model, board, firmware and driver identities. Use fixed, trusted kernel paths. Return `None` for unknown or ambiguous readings. Never guess a register address from the laptop brand.

@@ -2,6 +2,19 @@
 
 Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python service reads CPU package and NVIDIA core temperatures and controls the supported MSI kernel switch. The [read-only desktop viewer](sensors/) works independently of the service.
 
+## [Download CoolerBridge · 1.0 preview](https://github.com/Protocol-X-01/CoolerBridge/releases/tag/v1.0.0-preview.1)
+
+| Platform | Package | What you can use |
+|---|---|---|
+| [Windows x64](windows/) | [Desktop ZIP](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-windows-x64.zip) | Temperature dashboard, saved thresholds, tray and experimental MSI Center control |
+| [Linux x86-64](portable/) | [Monitor and service](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-linux-amd64.tar.gz) | Static monitor plus the Python service for matching hardware |
+| Linux ARM64 | [Monitor](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-linux-arm64.tar.gz) | Read-only Linux sensors |
+| macOS | [Apple silicon](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-darwin-arm64.tar.gz) · [Intel](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-darwin-amd64.tar.gz) | Experimental read-only thermal status |
+
+Check [SHA256SUMS](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/SHA256SUMS) before extracting. Windows and Mac builds have no publisher signature. The Windows controls have passed simulations. Physical Windows fan control and Mac execution still need hardware tests.
+
+[![Windows preview with simulated readings](windows/preview.png)](windows/)
+
 ![Example boost cycle with CPU and GPU temperatures and the 45-second cooldown](artwork/boost-cycle.svg)
 
 ## Recommended defaults for the tested GF63
