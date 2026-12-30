@@ -71,6 +71,8 @@ To stop the service, run `sudo systemctl disable --now coolerbridge.service`. Th
 
 ## Licensing
 
+[![Read the Protocol-X licence for CoolerBridge](artwork/licence.webp)](LICENSE)
+
 You can use CoolerBridge free of charge. The [Protocol-X licence](LICENSE) requires prior written permission for copying, modification, redistribution, sublicensing or selling copies of the original project. See the [component notices](NOTICE) for exceptions. The [MSI driver](drivers/README.md) retains its GPL terms. The [OpenFreezeCenter integration](openfreezecenter/README.md) and sensor viewer retain AGPL v3 terms.
 
 ## Sharing diagnostics
