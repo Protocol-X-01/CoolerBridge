@@ -4,7 +4,7 @@ Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python s
 
 ![Example boost cycle with CPU and GPU temperatures and the 45-second cooldown](artwork/boost-cycle.svg)
 
-## When the fan changes speed
+## Recommended defaults for the tested GF63
 
 | Event | Response |
 | --- | --- |
@@ -18,16 +18,37 @@ The chart uses illustrative readings. The service samples the CPU package and NV
 
 These settings reproduce a particular laptop's policy. They are **not** general temperature recommendations. Keep firmware, driver and workload thermal protections enabled. The service makes no calibration, charge, profile or shutdown changes. It doesn't set GPU clocks or write raw embedded controller registers.
 
+## Choose your temperatures
+
+The defaults work without a settings file. After [installing CoolerBridge](#install-the-service-on-the-matching-laptop), run the guided setup to change either trigger or the shared release temperature.
+
+```sh
+sudo coolerbridge --configure
+```
+
+Press Enter to keep a value. You’ll see a summary before saving. Use whole degrees Celsius up to **95°C** for each trigger. The release temperature must be positive and below both triggers. Either sensor can start boost. Both must stay cool for 45 seconds to end it.
+
+| Task | Command |
+| --- | --- |
+| Try the prompts without saving | `coolerbridge --configure --preview` |
+| Show the configured temperatures | `coolerbridge --settings` |
+| Preview an example with separate CPU and GPU triggers | `coolerbridge --set 90 80 55 --preview` |
+| Save those values directly | `sudo coolerbridge --set 90 80 55` |
+| Restore 95°C CPU, 95°C GPU and 60°C release | `sudo coolerbridge --reset` |
+
+The service reads `/etc/coolerbridge.json` on each sample. Changes restart the cooldown timer and preserve manual control. No service restart is needed. If the file is invalid, the service keeps its last valid triggers (the defaults at startup) and blocks automatic release. Use `sudo coolerbridge --reset` to recover. These commands affect CoolerBridge only. The separate `gf63-boost95.service` uses its own fixed settings.
+
 ## Start with a read-only check
 
 Use Linux with systemd, Python 3.10 or newer, the appropriate NVIDIA driver with NVML and a compatible MSI-EC driver. Run as the desktop user from the checkout.
 
 ```sh
 ./check
+/usr/bin/python3 -IBS coolerbridge.py --configure --preview
 /usr/bin/python3 -IBS coolerbridge.py --check
 ```
 
-The JSON temperatures use millidegrees Celsius. A suspended GPU can report `null`. The service skips its NVML request in that state and waits for valid readings before releasing boost. A missing or unreadable OpenFreezeCenter preference also prevents automatic release. Confirm that `manual` is a boolean and `boost` follows the kernel switch before activating the service.
+The JSON temperatures use millidegrees Celsius. Read `cpu_hot_mC` and `gpu_hot_mC` for the individual triggers. The older `hot_mC` field is `null` when the triggers differ. A suspended GPU can report `null`. The service skips its NVML request in that state and waits for valid readings before releasing boost. A missing or unreadable OpenFreezeCenter preference also prevents automatic release. Confirm that `manual` is a boolean and `boost` follows the kernel switch before activating the service.
 
 The supported adapter matches the product, MS-16R8 board, 16R8IMS1.107 EC firmware, driver link and NVIDIA 10de:28a1 device at 0000:01:00.0. It requires the Linux x86 package thermal zone. There is no generic write mode. Check the [driver notes](drivers/README.md) before moving the same laptop to another distribution. A different machine needs a reviewed [adapter](PORTING.md).
 
@@ -52,7 +73,8 @@ mkdir -p .build
 /usr/bin/python3 -IBS unit.py "$(id -un)" > .build/coolerbridge.service
 systemd-analyze verify "$PWD/.build/coolerbridge.service"
 sudo install -d -m 755 /usr/local/libexec/coolerbridge
-sudo install -m 644 adapters.py policy.py coolerbridge.py /usr/local/libexec/coolerbridge/
+sudo install -m 644 adapters.py policy.py temperatures.py coolerbridge.py /usr/local/libexec/coolerbridge/
+sudo install -Dm 755 coolerbridge /usr/local/bin/coolerbridge
 sudo install -m 644 .build/coolerbridge.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now coolerbridge.service
@@ -61,9 +83,11 @@ systemctl status coolerbridge.service --no-pager
 journalctl -b -u coolerbridge.service --no-pager -n 20
 ```
 
+Upgrading from the fixed-temperature CoolerBridge release? Install the four Python files and command above, then run `sudo systemctl restart coolerbridge.service` once to load the new code.
+
 The service reads one saved manual preference through a read-only directory mount. It can write only the selected boost attribute under sysfs. It checks the identity, switch and manual intent again before release. A service restart forgets ownership, so an active switch at startup remains under manual control. Use ordinary work to verify operation. Avoid heating a machine deliberately to test a threshold.
 
-To stop the service, run `sudo systemctl disable --now coolerbridge.service`. That leaves the switch as found. To remove its files, remove only the three installed Python files and the unit above, then run `sudo systemctl daemon-reload`. Driver removal is separate.
+To stop the service, run `sudo systemctl disable --now coolerbridge.service`. That leaves the switch as found. To remove its files, remove only the four installed Python files, `/usr/local/bin/coolerbridge` and the unit above, then run `sudo systemctl daemon-reload`. Keep `/etc/coolerbridge.json` if you plan to reinstall. Driver removal is separate.
 
 ## Tests and provenance
 

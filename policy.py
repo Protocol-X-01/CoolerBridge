@@ -1,12 +1,30 @@
 """Automatic boost decisions. Temperatures are integer millidegrees Celsius."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from math import isfinite
 
 HOT = 95_000
 COOL = 60_000
 HOLD = 45  # seconds
 MAX_INTERVAL = 2  # seconds between consecutive samples
+
+
+@dataclass(frozen=True)
+class Temperatures:
+    """User-facing limits in whole degrees Celsius."""
+    cpu: int = HOT // 1000
+    gpu: int = HOT // 1000
+    release: int = COOL // 1000
+
+    def __post_init__(self):
+        if any(type(n) is not int for n in (self.cpu, self.gpu, self.release)):
+            raise ValueError("Use whole degrees Celsius.")
+        if not all(1 <= self.release < trigger <= HOT // 1000 for trigger in (self.cpu, self.gpu)):
+            raise ValueError("Choose triggers up to 95°C and a positive release below both triggers.")
+
+
+DEFAULTS = Temperatures()
 
 
 def _valid(value: int | None) -> bool:
@@ -17,10 +35,16 @@ def _valid(value: int | None) -> bool:
 class Control:
     """Release only a boost this instance successfully engaged."""
 
-    def __init__(self) -> None:
+    def __init__(self, limits: Temperatures = DEFAULTS) -> None:
+        self.limits = limits
         self.owned = False
         self.since: float | None = None
         self.last: float | None = None
+
+    def configure(self, limits: Temperatures) -> None:
+        if limits != self.limits:
+            self.limits = limits
+            self.gap()  # A new threshold needs its own full cool interval.
 
     def gap(self) -> None:
         """Discard cool time after a delayed or skipped sample."""
@@ -53,7 +77,8 @@ class Control:
             self.owned = False
             self.since = None
             if boost is False and any(
-                v is not None and _valid(v) and v >= HOT for v in (package, core)
+                _valid(v) and v >= limit * 1000
+                for v, limit in ((package, self.limits.cpu), (core, self.limits.gpu))
             ):
                 self.owned = write(True) is True and override is not True
             return
@@ -65,7 +90,7 @@ class Control:
             not self.owned
             or override is not False
             or not clock_ok
-            or not all(v is not None and _valid(v) and v <= COOL for v in (package, core))
+            or not all(_valid(v) and v <= self.limits.release * 1000 for v in (package, core))
         ):
             self.since = None
             return
