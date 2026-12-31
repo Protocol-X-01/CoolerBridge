@@ -2,6 +2,7 @@
 using System;
 
 namespace CoolerBridge {
+public enum BoostMode { Auto, On, Off }
 public interface IPanel {
     bool Read();
     void Set(bool on);
@@ -21,13 +22,22 @@ public sealed class Session {
         if (observed) throw new InvalidOperationException("Already boosted. Keeping manual control.");
         panel = target;
     }
-    public string Update(double now, Readings data, Limits limits, bool fresh, Func<bool> cancelled) {
+    public string Update(double now, Readings data, Limits limits, bool fresh, Func<bool> cancelled, BoostMode mode=BoostMode.Auto) {
         if (panel == null) return "Monitor only";
         try {
             if (cancelled() || panel.UserActive() || panel.Read() != observed)
                 throw new InvalidOperationException("Manual takeover or panel change. Automation paused.");
             if (!fresh) { control.Gap(); return "Delayed sample. Cooldown reset."; }
-            var next = control.Step(now,data.Cpu,data.Gpu,observed,limits);
+            ActionNeeded next;
+            if (mode == BoostMode.Auto) {
+                next = control.Step(now,data.Cpu,data.Gpu,observed,limits);
+            } else {
+                control.Gap();
+                if (observed && !control.Owned) throw new InvalidOperationException("Keeping manual boost.");
+                bool desired = mode == BoostMode.On;
+                next = observed == desired ? ActionNeeded.None :
+                    desired ? ActionNeeded.Engage : ActionNeeded.Restore;
+            }
             if (next != ActionNeeded.None) {
                 bool enable = next == ActionNeeded.Engage;
                 if (panel.Read()!=observed || panel.UserActive() || cancelled())
@@ -37,6 +47,7 @@ public sealed class Session {
                 control.Confirm(enable);
                 observed = enable;
             }
+            if (mode != BoostMode.Auto) return "Manual • boost "+mode;
             if (!observed) return "Automatic • monitoring";
             if (!data.Cpu.HasValue || !data.Gpu.HasValue) return "Boost held • missing sensor";
             return control.Remaining == 45 ? "Cooler Boost • on" : "Cooler Boost • "+control.Remaining+"s to release";

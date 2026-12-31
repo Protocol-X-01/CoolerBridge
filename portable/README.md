@@ -8,9 +8,11 @@ Choose the archive matching your operating system and CPU from [Releases](https:
 ./coolerbridge-monitor --watch 5s
 ```
 
-Press Ctrl+C to stop. The program is read-only. JSON temperatures are millidegrees Celsius. Missing readings are null. A zero exit status means the check ran, even when the system exposes no supported sensor.
+Press Ctrl+C to stop. These sensor commands are read-only. JSON temperatures are millidegrees Celsius. Missing readings are null. A zero exit status means the check ran, even when the system exposes no supported sensor.
 
 **Linux** builds are statically linked for x86-64 and ARM64. They can run without Python, systemd or a specific C library. CPU data comes from recognised kernel thermal zones or hwmon package sensors. The GPU probe uses AMD edge or Nouveau hwmon, plus the system NVIDIA utility when all detected NVIDIA display devices report active runtime power. The maximum valid temperature is shown per category. MSI boost appears only when the switch can be read.
+
+On Linux x86-64 with the matching 1.1 service running, launch `./service/sensors/gf63-sensors` or use `./coolerbridge-monitor --mode on`, `--mode off`, `--mode auto` or `--mode status`. The system prompts for authorisation via pkexec. Off suspends triggers even when hot until Auto is selected or the service restarts.
 
 The x86-64 package includes the original Python service under `service/`. Only install it if its own hardware check succeeds. Read the [installation guide](https://github.com/Protocol-X-01/CoolerBridge#start-with-a-read-only-check) first. The monitor never installs drivers or modifies thresholds.
 

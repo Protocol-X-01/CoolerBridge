@@ -36,6 +36,7 @@ class Control:
     """Release only a boost this instance successfully engaged."""
 
     def __init__(self, limits: Temperatures = DEFAULTS) -> None:
+        self.mode = "auto"
         self.limits = limits
         self.owned = False
         self.since: float | None = None
@@ -65,6 +66,12 @@ class Control:
         indicates unavailable data. write must recheck the switch and manual
         intent before release, and return True only on confirmed readback.
         """
+        if self.mode != "auto":
+            if self.mode == "on" and boost is False:
+                self.owned = write(True) is True and override is not True
+            if override is True:
+                self.owned = False
+            return
         clock_ok = type(t) in (float, int) and 0 <= t < 2**63 and isfinite(t)
         if not clock_ok:
             self.gap()

@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 import time
 
@@ -42,7 +43,50 @@ def apply_switch(device, limits, enable):
     return device.switch(enable)
 
 
+# The installed unit creates this directory with mode 0700, owned by root.
+SOCKET = Path("/run/coolerbridge/control.sock")
+
+
+def request_mode(mode):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
+        client.settimeout(5)
+        client.connect(str(SOCKET))
+        client.sendall(mode.encode())
+        reply = client.recv(256).decode()
+        if not reply.startswith("OK "):
+            raise SystemExit(reply or "Mode unconfirmed. Check the running service.")
+        print(reply[3:])
+
+
+def change_mode(mode, control, device):
+    if mode in (b"off", b"on"):
+        if not device.matches():
+            return "Hardware identity changed."
+        boost = device.state()
+        if boost is None:
+            return "Switch unavailable. Mode unchanged."
+        enable = mode == b"on"
+        if boost != enable and not device.switch(enable):
+            return "Cannot change boost. Check manual control and switch. Mode unchanged."
+        control.owned = enable and device.manual() is False
+        control.gap()
+        control.mode = mode.decode()
+    elif mode == b"auto":
+        control.mode = "auto"
+    elif mode != b"status":
+        return "Unknown mode."
+    return "OK " + control.mode.title()
+
+
 def monitor(device: Adapter):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
+        SOCKET.unlink(missing_ok=True)
+        server.bind(str(SOCKET))
+        server.listen(4)
+        sample_loop(device, server)
+
+
+def sample_loop(device, server):
     control = Control()
     previous = None
     reported = None
@@ -71,12 +115,23 @@ def monitor(device: Adapter):
         else:
             control.step(t, package, core, boost, override,
                          lambda enable: apply_switch(device, control.limits, enable))
-        time.sleep(max(.1, .5 - (now() - start)))
+        server.settimeout(max(.1, .5 - (now() - start)))
+        try:
+            conn, _ = server.accept()
+            with conn:
+                conn.settimeout(.1)
+                reply = change_mode(conn.recv(32), control, device)
+                print("Mode request", reply)
+                conn.sendall(reply.encode())
+        except (TimeoutError, ConnectionError):
+            pass
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mode", choices=("on", "off", "auto", "status"),
+                       help="control the running service until restart")
     modes.add_argument("--check", action="store_true", help="print read-only status")
     modes.add_argument("--monitor", type=int, metavar="OFC_UID", help="system service only")
     modes.add_argument("--settings", action="store_true", help="show saved temperatures")
@@ -89,6 +144,14 @@ def main():
     change = args.configure or args.reset or args.set is not None
     if args.preview and not change:
         parser.error("Use --preview with --configure, --reset or --set.")
+    if args.mode:
+        if not installed_admin():
+            parser.error("Use sudo with the installed coolerbridge command.")
+        try:
+            request_mode(args.mode)
+        except OSError as exc:
+            parser.error(f"Mode unconfirmed. Check coolerbridge.service (1.1+). {exc}")
+        return
     if change or args.settings:
         try:
             if args.settings:

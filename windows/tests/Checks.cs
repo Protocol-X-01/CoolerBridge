@@ -45,6 +45,22 @@ class Checks {
         fan.Fail=false;s.Connect(fan);
         s.Update(145,data,limits,false,()=>false);Check(!fan.State);
         Refuse(()=>s.Update(146,data,limits,true,()=>true));Check(!fan.State);
+        s.Connect(fan);tick(147);Check(s.Owns);
+        s.Update(148,data,limits,true,()=>false,BoostMode.Off);
+        Check(!fan.State && !s.Owns && s.Connected);
+        int writes=fan.Writes;
+        s.Update(149,data,limits,true,()=>false,BoostMode.Off);
+        Check(!fan.State && fan.Writes==writes);
+        tick(150);Check(fan.State && s.Owns);
+        fan.Manual=true;
+        Refuse(()=>s.Update(151,data,limits,true,()=>false,BoostMode.Off));
+        Check(fan.State && !s.Connected);
+        fan.Manual=false;fan.State=false;s.Connect(fan);
+        data.Cpu=50;data.Gpu=50;
+        for(int t=152;t<210;t++)s.Update(t,data,limits,true,()=>false,BoostMode.On);
+        Check(s.Owns && fan.State);
+        for(int t=210;t<255;t++)tick(t);
+        Check(fan.State);tick(255);Check(!fan.State);
         Console.WriteLine("PASS "+n+" checks");
     }
 }

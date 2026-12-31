@@ -121,7 +121,24 @@ func show(t *int) string {
 func main() {
 	check := flag.Bool("check", false, "print a JSON sensor snapshot")
 	watch := flag.Duration("watch", 0, "repeat at this interval, for example 5s")
+	var mode string
+	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
+		flag.StringVar(&mode, "mode", "", "installed CoolerBridge service: on, off, auto or status")
+	}
 	flag.Parse()
+	if mode != "" {
+		if flag.NFlag() != 1 || flag.NArg() != 0 || (mode != "on" && mode != "off" && mode != "auto" && mode != "status") {
+			flag.Usage()
+			os.Exit(2)
+		}
+		cmd := exec.Command("/usr/bin/pkexec", "/usr/local/bin/coolerbridge", "--mode", mode)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "Mode unconfirmed. Check authorisation and CoolerBridge 1.1 service.", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if flag.NArg() != 0 || (*watch != 0 && *watch < time.Second) {
 		flag.Usage()
 		os.Exit(2)

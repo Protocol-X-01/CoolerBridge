@@ -1,4 +1,4 @@
-"""GF63 Sensors, user interface for the read-only Open Freeze Center variant."""
+"""CoolerBridge GF63 desktop dashboard."""
 from collections import deque
 from pathlib import Path
 from time import monotonic
@@ -60,7 +60,7 @@ def graph(area, cr, width, height, history):
 
 class Monitor(Adw.ApplicationWindow):
     def __init__(self, app, sensors, recorder):
-        super().__init__(application=app, title="GF63 Sensors", default_width=465)
+        super().__init__(application=app, title="CoolerBridge · GF63", default_width=465)
         self.sensors, self.recorder, self.capture = sensors, recorder, None
         self.history = deque(maxlen=65)
         self.labels = {}
@@ -90,6 +90,17 @@ class Monitor(Adw.ApplicationWindow):
         footer.append(self.boost_label)
         chart.append(footer)
         body.append(chart)
+        modes = Gtk.Box(spacing=10)
+        self.mode_status = Gtk.Label(label="Boost mode", xalign=0, hexpand=True,
+                                     css_classes=["heading"])
+        modes.append(self.mode_status)
+        self.buttons = Gtk.Box(homogeneous=True, css_classes=["linked"])
+        for label in ("On", "Off", "Auto"):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", self.set_mode, label.lower())
+            self.buttons.append(button)
+        modes.append(self.buttons)
+        body.append(modes)
         table = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         for key, title in SECONDARY:
             row = Adw.ActionRow(title=title, activatable=False)
@@ -98,7 +109,7 @@ class Monitor(Adw.ApplicationWindow):
             table.append(row)
         body.append(table)
         line = Gtk.Box(spacing=10)
-        self.status = Gtk.Label(label="Read only", xalign=0, hexpand=True,
+        self.status = Gtk.Label(label="Live readings", xalign=0, hexpand=True,
                                 css_classes=["dim-label", "caption"])
         line.append(self.status)
         self.record = Gtk.ToggleButton(label="Record CSV")
@@ -109,6 +120,31 @@ class Monitor(Adw.ApplicationWindow):
         self.timer = GLib.timeout_add(1000, self.poll)
         self.boost_timer = GLib.timeout_add(BOOST_INTERVAL_MS, self.poll_boost)
         self.connect("close-request", self.cleanup)
+
+    def set_mode(self, button, mode):
+        import subprocess
+        from threading import Thread
+
+        def finish(message):
+            self.mode_status.set_label(message)
+            self.buttons.set_sensitive(True)
+            return False
+
+        def request():
+            try:
+                result = subprocess.run(
+                    ["/usr/bin/pkexec", "/usr/local/bin/coolerbridge", "--mode", mode],
+                    capture_output=True, text=True, timeout=90, check=False)
+                reply = result.stdout.strip()
+                message = ("Mode set to " + reply if result.returncode == 0
+                           and reply == mode.title() else "Mode unconfirmed")
+            except (OSError, subprocess.TimeoutExpired):
+                message = "Service unavailable"
+            GLib.idle_add(finish, message)
+
+        self.buttons.set_sensitive(False)
+        self.mode_status.set_label("Authorising…")
+        Thread(target=request, daemon=True).start()
 
     def cleanup(self, *_):
         if self.timer:

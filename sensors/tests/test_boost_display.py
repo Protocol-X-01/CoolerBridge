@@ -85,6 +85,18 @@ class WindowTest(unittest.TestCase):
                     widgets.Gdk.Display.get_default(), css, widgets.Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
                 window = widgets.Monitor(app, sensors, lambda: Recording(Path(temp)))
                 window.present()
+                with patch("subprocess.run") as run, \
+                        patch("threading.Thread", side_effect=lambda target, daemon: Mock(start=target)), \
+                        patch.object(widgets.GLib, "idle_add", side_effect=lambda fn, msg: fn(msg)):
+                    button = window.buttons.get_first_child()
+                    for label in ("On", "Off", "Auto"):
+                        self.assertEqual(button.get_label(), label)
+                        run.return_value = Mock(returncode=0, stdout=label)
+                        button.emit("clicked")
+                        self.assertEqual(run.call_args.args[0], ["/usr/bin/pkexec",
+                                         "/usr/local/bin/coolerbridge", "--mode", label.lower()])
+                        self.assertEqual(window.mode_status.get_label(), "Mode set to " + label)
+                        button = button.get_next_sibling()
                 observed.append(window.boost_label.get_label())
                 window.boost_label.connect("notify::label", lambda label, _: observed.append(label.get_label()))
                 window.record.set_active(True)

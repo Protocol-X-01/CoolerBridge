@@ -9,7 +9,7 @@ using System.Reflection;
 
 [assembly:AssemblyTitle("CoolerBridge")]
 [assembly:AssemblyCompany("Protocol-X")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.1.0.0")]
 [assembly:AssemblyCopyright("Copyright 2026 Protocol-X")]
 namespace CoolerBridge {
 public sealed class Dashboard : Form {
@@ -23,10 +23,12 @@ public sealed class Dashboard : Form {
     readonly NotifyIcon tray=new NotifyIcon();
     Label cpu,gpu,source,state,detail;
     NumericUpDown c,g,r;
+    ComboBox mode;
     Button arm,save,defaults;
     Limits limits=new Limits();
     bool busy, demo, connected, invalid, requested;
     volatile bool stop;
+    volatile BoostMode selected;
     string notice="";
     Label TextAt(string value,int x,int y,int w,int h,float size,Color color) {
         var label=new Label { Text=value, ForeColor=color, Font=new Font("Segoe UI",size,FontStyle.Regular),
@@ -73,7 +75,18 @@ public sealed class Dashboard : Form {
         defaults=Command("Load defaults",224,319,162,delegate { Fill(new Limits());detail.Text="Select Save settings to apply defaults."; });
         arm=Command("Connect MSI",420,319,162,Arm);
         arm.BackColor=Mint;arm.ForeColor=Ink;arm.Enabled=!demo;
-        state=TextAt("Monitor only",28,381,554,36,15,Mint);
+        state=TextAt("Monitor only",28,381,382,41,12,Mint);
+        mode=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,
+            Bounds=new Rectangle(420,388,162,32), AccessibleName="Boost mode" };
+        mode.Items.AddRange(new object[]{"Auto","On","Off"});
+        mode.SelectedIndex=0;
+        mode.SelectionChangeCommitted+=delegate {
+            selected=(BoostMode)mode.SelectedIndex;
+            state.Text="Requesting "+selected+"…";
+            RefreshSensors();
+        };
+        Controls.Add(mode);
+        mode.Enabled=false;
         detail=TextAt("",28,425,555,72,10,Mist);
         TextAt("Minimise to tray   •   Closing leaves the current fan setting in place.",28,501,560,25,9,Mist);
         try { if (!demo) limits=Limits.Load(file); }
@@ -92,9 +105,12 @@ public sealed class Dashboard : Form {
         cpu.ForeColor=data.Cpu>=limits.Cpu?Color.Orange:Color.White;
         gpu.ForeColor=data.Gpu>=limits.Gpu?Color.Orange:Color.White;
         source.Text=data.Source; state.Text=status;
-        detail.Text=notice.Length>0?notice:!data.Cpu.HasValue||!data.Gpu.HasValue?
+        detail.Text=notice.Length>0?notice:connected && selected!=BoostMode.Auto?
+            "Automatic boost is paused. Select Auto to use your temperature triggers again.":!data.Cpu.HasValue||!data.Gpu.HasValue?
             "Run Libre Hardware Monitor with WMI sensors enabled. A missing sensor prevents automatic release.":
             "Boost starts at either trigger. Both readings must stay cool for 45 seconds before automatic release.";
+        mode.Enabled=connected;
+        if (!connected) { selected=BoostMode.Auto;mode.SelectedIndex=0; }
         arm.Text=connected?"Disconnect":"Connect MSI";
     }
     static string Format(double? t) { return t.HasValue?t.Value.ToString("0.#")+" °C":"Unavailable"; }
@@ -108,7 +124,7 @@ public sealed class Dashboard : Form {
                 "Experimental MSI Center control",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
             stop=false;
             await Task.Run(()=>session.Connect(MsiPanel.Connect()));
-            connected=true;save.Enabled=defaults.Enabled=false;arm.Text="Disconnect";notice="";
+            connected=true;mode.Enabled=true;save.Enabled=defaults.Enabled=false;arm.Text="Disconnect";notice="";
         } catch(Exception ex) { notice=ex.Message;detail.Text=notice; }
         finally { busy=false; }
     }
@@ -121,7 +137,7 @@ public sealed class Dashboard : Form {
             if (IsDisposed) return;
             if (stop) session.Disconnect();
             string status=await Task.Run(()=>session.Update(clock.Elapsed.TotalSeconds,data,limits,
-                clock.Elapsed.TotalSeconds-start<=1.5,()=>stop || clock.Elapsed.TotalSeconds-start>1.5));
+                clock.Elapsed.TotalSeconds-start<=1.5,()=>stop || clock.Elapsed.TotalSeconds-start>1.5,selected));
             connected=session.Connected;
             if (!IsDisposed) Render(data,status);
         } catch(Exception ex) {

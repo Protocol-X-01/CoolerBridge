@@ -1,1 +1,1 @@
-"""GF63 Sensors, a read-only Open Freeze Center variant."""
+"""GF63 Sensors, a CoolerBridge dashboard based on Open Freeze Center."""

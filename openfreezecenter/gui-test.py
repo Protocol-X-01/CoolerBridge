@@ -41,6 +41,27 @@ def activate(app):
             print('GUI startup writes',controller.writes,flush=True)
             assert main.monitor is not None and main.monitor.latest is not None
             assert main.booster_row.get_active()==False
+            assert not main.bridge_row.get_sensitive()
+            assert "Simulation" in main.bridge_row.get_subtitle()
+            # Exercise the actual buttons with synchronous, isolated service replies.
+            from gi.repository import Gtk
+            def buttons(widget):
+                if isinstance(widget, Gtk.Button):
+                    yield widget
+                child = widget.get_first_child()
+                while child:
+                    yield from buttons(child)
+                    child = child.get_next_sibling()
+            actions = {b.get_label(): b for b in buttons(main.bridge_row)}
+            with patch.object(main, "controller", Mock()), patch("subprocess.run") as run, \
+                    patch("threading.Thread", side_effect=lambda target, daemon: Mock(start=target)), \
+                    patch.object(GLib, "idle_add", side_effect=lambda fn, msg: fn(msg)):
+                main.bridge_row.set_sensitive(True)
+                for label, mode in (("On", "on"), ("Off", "off"), ("Auto", "auto")):
+                    run.return_value = Mock(returncode=0, stdout=mode)
+                    actions[label].emit("clicked")
+                    assert run.call_args.args[0] == ["/usr/local/bin/coolerbridge", "--mode", mode]
+                    assert main.bridge_row.get_subtitle() == mode
             assert main.booster_row.get_title()=='Manual Cooler Boost'
             assert all(x!=address for x,v in controller.writes)
             assert controller.snapshot()[address]==conf.hardware.cooler_booster_on

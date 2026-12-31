@@ -1,19 +1,32 @@
 ![CoolerBridge — Automatic cooling for Linux](artwork/coolerbridge.webp)
 
-Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python service reads CPU package and NVIDIA core temperatures and controls the supported MSI kernel switch. The [read-only desktop viewer](sensors/) works independently of the service.
+Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python service reads CPU package and NVIDIA core temperatures and controls the supported MSI kernel switch. The [desktop dashboard](sensors/) works independently of the service.
 
-## [Download CoolerBridge · 1.0.0](https://github.com/Protocol-X-01/CoolerBridge/releases/tag/v1.0.0)
+## [Download CoolerBridge · 1.1.0](https://github.com/Protocol-X-01/CoolerBridge/releases/tag/v1.1.0)
 
 | Platform | Package | What you can use |
 |---|---|---|
-| [Windows x64](windows/) | [Desktop ZIP](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-windows-x64.zip) | Temperature dashboard, saved thresholds, tray and experimental MSI Center control |
-| [Linux x86-64](portable/) | [Monitor and service](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-linux-amd64.tar.gz) | Static monitor plus the Python service for matching hardware |
-| Linux ARM64 | [Monitor](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-linux-arm64.tar.gz) | Read-only Linux sensors |
-| macOS | [Apple silicon](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-darwin-arm64.tar.gz) · [Intel](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-darwin-amd64.tar.gz) | Experimental read-only thermal status |
+| [Windows x64](windows/) | [Desktop ZIP](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.1.0/CoolerBridge-windows-x64.zip) | Temperature dashboard, saved thresholds, tray and experimental MSI Center control |
+| [Linux x86-64](portable/) | [Monitor and service](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.1.0/CoolerBridge-linux-amd64.tar.gz) | Static monitor plus the Python service for matching hardware |
+| Linux ARM64 | [Monitor](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.1.0/CoolerBridge-linux-arm64.tar.gz) | Read-only Linux sensors |
+| macOS | [Apple silicon](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.1.0/CoolerBridge-darwin-arm64.tar.gz) · [Intel](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.1.0/CoolerBridge-darwin-amd64.tar.gz) | Experimental read-only thermal status |
 
-Check [SHA256SUMS](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/SHA256SUMS) before extracting. Windows and Mac builds have no publisher signature. The Windows controls have passed simulations. Physical Windows fan control and Mac execution still need hardware tests.
+Check [SHA256SUMS](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.1.0/SHA256SUMS) before extracting. Windows and Mac builds have no publisher signature. The Windows controls have passed simulations. Physical Windows fan control and Mac execution still need hardware tests.
 
-**Linux x86-64** · Version 1.0.0 includes the [NVIDIA startup fix](#restore-gpu-readings-after-boot) in the GF63 service. Existing installations can apply it without a restart. The standalone monitor is unchanged.
+## Manual override
+
+With the Linux service running, open `./sensors/gf63-sensors` and choose **On**, **Off** or **Auto**. Approve the system authentication prompt. The same buttons are in the [updated OpenFreezeCenter cooling section](openfreezecenter/). You can also run one of these commands.
+
+```sh
+sudo coolerbridge --mode on
+sudo coolerbridge --mode off
+sudo coolerbridge --mode auto
+sudo coolerbridge --mode status
+```
+
+**On** engages boost and holds it through cool samples. Switching from On to Auto starts a fresh cooldown. **Off** requests immediate release, including a boost already on at startup. It skips cooldown and suspends automatic triggers even when hot. Keep an eye on temperatures. Normal firmware fan control continues. Leave **Manual Cooler Boost** unchecked. A saved manual On or unreadable preference blocks release of an active boost. Other apps can still turn boost on. **Auto** resumes threshold checks on the next sample. Restarting the service or rebooting also restores Auto. The live switch and automation mode are separate.
+
+On Windows, connect MSI first, then select **On**, **Off** or **Auto**. The Linux x86-64 binary also accepts `./coolerbridge-monitor --mode auto` with the installed service. ARM Linux and Mac remain read-only.
 
 [![Windows preview with simulated readings](windows/preview.png)](windows/)
 
@@ -70,14 +83,14 @@ Before installing or updating the GF63 unit, run `stat -c '%n %t:%T' /dev/nvidia
 
 ## Desktop tools
 
-The optional GF63 Sensors viewer needs PyGObject, Pycairo, GTK 4 and libadwaita. The **Cooler Boost** indicator checks the kernel every 400 ms. It reports the actual switch as On, Off or Unknown. Temperatures and CSV recording stay at one sample per second. The JSON field `boost` is true, false or null. The CSV field is True, False or empty. The CPU trace is the EC temperature. The service uses the separate CPU package value.
+The optional CoolerBridge dashboard needs pkexec for controls and PyGObject, Pycairo, GTK 4 and libadwaita. The **Cooler Boost** indicator checks the kernel every 400 ms. It reports the actual switch as On, Off or Unknown. Temperatures and CSV recording stay at one sample per second. The JSON field `boost` is true, false or null. The CSV field is True, False or empty. The CPU trace is the EC temperature. The service uses the separate CPU package value.
 
 ```sh
 ./sensors/gf63-sensors --once
 ./sensors/gf63-sensors
 ```
 
-OpenFreezeCenter 7 can reapply a saved off preference over a running automatic boost. The [optional compatibility patch](openfreezecenter/README.md) fixes startup and profile changes on this hardware. Apply it to the supported version before using both programs together. Keep the manual switch off for normal automatic operation. If you explicitly stop boost while still hot, the next high sample can enable it again.
+OpenFreezeCenter 7 can reapply a saved off preference over a running automatic boost. The [optional compatibility patch](openfreezecenter/README.md) fixes startup and profile changes on this hardware. Apply it to the supported version before using both programs together. Keep the manual switch off for normal automatic operation. Use the separate CoolerBridge buttons for a sustained override.
 
 ## Install the service on the matching laptop
 
@@ -109,7 +122,7 @@ To stop the service, run `sudo systemctl disable --now coolerbridge.service`. Th
 
 On older installations, systemd could start CoolerBridge before the NVIDIA device files appeared. The service then missed the GPU temperature even when `coolerbridge --check` could read it. A missing reading blocks automatic release.
 
-For an existing stock `coolerbridge.service`, [check the device numbers](#start-with-a-read-only-check) first. Use the same desktop account that installed the unit. Run these commands from the current checkout or the `service/` directory in the verified 1.0.0 archive. These commands install the corrected unit for future boots and update the running device filter without losing track of an automatic boost.
+For an existing stock `coolerbridge.service`, [check the device numbers](#start-with-a-read-only-check) first. Use the same desktop account that installed the unit. Run these commands from the current checkout or the `service/` directory in the verified 1.1.0 archive. These commands install the corrected unit for future boots and update the running device filter without losing track of an automatic boost.
 
 ```sh
 mkdir -p .build

@@ -15,9 +15,13 @@ support="$repo/openfreezecenter"
 if sha256sum --check --strict --status "$support/backup.sha256"; then
     patch -p1 --batch -F 0 -d ofc < "$support/gf63.patch"
 fi
-sha256sum --check --strict --quiet "$support/gf63.sha256"
-/usr/bin/python3 -IBS "$repo/ofc_compat.py" ofc updated
-cp updated/*.py ofc/
+if sha256sum --check --strict --status "$support/gf63.sha256"; then
+    /usr/bin/python3 -IBS "$repo/ofc_compat.py" ofc updated
+    cp updated/*.py ofc/
+fi
+if sha256sum --check --strict --status "$support/previous.sha256"; then
+    /usr/bin/python3 -IBS "$support/mode.py" ofc/window.py
+fi
 sha256sum --check --strict --quiet "$support/expected.sha256"
 /usr/bin/python3 -IB "$support/verify.py" "$work"
 mkdir scratch
