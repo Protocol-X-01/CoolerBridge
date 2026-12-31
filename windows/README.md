@@ -1,4 +1,4 @@
-# CoolerBridge for Windows · hardware preview
+# CoolerBridge for Windows · 1.0.0
 
 ![Windows dashboard using simulated readings](preview.png)
 
@@ -18,7 +18,7 @@ Set CPU and GPU triggers independently. The release value must be positive and b
 
 ## Experimental MSI Center control
 
-The application starts in monitor mode every time. Only try control on the Thin GF63 12VE, MS-16R8, with NVIDIA device 28A1. Keep the laptop's own cooling active. Do not run another fan controller alongside this one. Never depend on this preview for thermal protection.
+The application starts in monitor mode every time. Only try control on the Thin GF63 12VE, MS-16R8, with NVIDIA device 28A1. Keep the laptop's own cooling active. Do not run another fan controller alongside this one. Never depend on the experimental MSI Center controls for thermal protection.
 
 1. Verify both live readings independently. In [MSI Center](https://www.msi.com/support/technical_details/NB_Overheating), open Features → User Scenario → Extreme Performance → Fan Speed. Select Auto and save it. Leave the English fan controls visible, with no pending edits.
 2. Select **Connect MSI** in CoolerBridge and review the prompt. This grants control for this session only. An already active boost stays under manual control.
@@ -31,4 +31,4 @@ The adapter uses Windows UI Automation. It expects one MSI Center window in a su
 
 Run `windows\build.ps1` from a reviewed source checkout on Windows. It builds the application, runs simulated policy and settings checks, then probes the local sensors and hardware identity without changing the fan state. The executable is in `windows\.build`.
 
-The x64 preview passed 9,428 checks on Azure Windows Server 2022, including exhaustive trigger pairs at the default release value. The Windows dashboard rendered using simulated data. The VM reported unsupported hardware and no temperature sensors. Windows 11, live sensor accuracy, MSI Center compatibility, manual takeover timing and physical fan changes remain unverified. Use monitor mode until the adapter has been checked on the target laptop.
+The x64 build passed 9,428 checks on Azure Windows Server 2022, including exhaustive trigger pairs at the default release value. The Windows dashboard rendered using simulated data. The VM reported unsupported hardware and no temperature sensors. Windows 11, live sensor accuracy, MSI Center compatibility, manual takeover timing and physical fan changes remain unverified. Use monitor mode until the adapter has been checked on the target laptop.

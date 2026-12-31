@@ -2,18 +2,18 @@
 
 Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python service reads CPU package and NVIDIA core temperatures and controls the supported MSI kernel switch. The [read-only desktop viewer](sensors/) works independently of the service.
 
-## [Download CoolerBridge · 1.0 preview](https://github.com/Protocol-X-01/CoolerBridge/releases/tag/v1.0.0-preview.1)
+## [Download CoolerBridge · 1.0.0](https://github.com/Protocol-X-01/CoolerBridge/releases/tag/v1.0.0)
 
 | Platform | Package | What you can use |
 |---|---|---|
-| [Windows x64](windows/) | [Desktop ZIP](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-windows-x64.zip) | Temperature dashboard, saved thresholds, tray and experimental MSI Center control |
-| [Linux x86-64](portable/) | [Monitor and service](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-linux-amd64.tar.gz) | Static monitor plus the Python service for matching hardware |
-| Linux ARM64 | [Monitor](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-linux-arm64.tar.gz) | Read-only Linux sensors |
-| macOS | [Apple silicon](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-darwin-arm64.tar.gz) · [Intel](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/CoolerBridge-darwin-amd64.tar.gz) | Experimental read-only thermal status |
+| [Windows x64](windows/) | [Desktop ZIP](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-windows-x64.zip) | Temperature dashboard, saved thresholds, tray and experimental MSI Center control |
+| [Linux x86-64](portable/) | [Monitor and service](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-linux-amd64.tar.gz) | Static monitor plus the Python service for matching hardware |
+| Linux ARM64 | [Monitor](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-linux-arm64.tar.gz) | Read-only Linux sensors |
+| macOS | [Apple silicon](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-darwin-arm64.tar.gz) · [Intel](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/CoolerBridge-darwin-amd64.tar.gz) | Experimental read-only thermal status |
 
-Check [SHA256SUMS](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/SHA256SUMS) before extracting. Windows and Mac builds have no publisher signature. The Windows controls have passed simulations. Physical Windows fan control and Mac execution still need hardware tests.
+Check [SHA256SUMS](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0/SHA256SUMS) before extracting. Windows and Mac builds have no publisher signature. The Windows controls have passed simulations. Physical Windows fan control and Mac execution still need hardware tests.
 
-**Linux x86-64** · The preview.1 archive predates the [NVIDIA startup fix](#restore-gpu-readings-after-boot). Use the current checkout for the GF63 service. The standalone monitor is unaffected.
+**Linux x86-64** · Version 1.0.0 includes the [NVIDIA startup fix](#restore-gpu-readings-after-boot) in the GF63 service. Existing installations can apply it without a restart. The standalone monitor is unchanged.
 
 [![Windows preview with simulated readings](windows/preview.png)](windows/)
 
@@ -55,10 +55,9 @@ The service reads `/etc/coolerbridge.json` on each sample. Changes restart the c
 
 ## Start with a read-only check
 
-Use Linux with systemd, Python 3.10 or newer, the appropriate NVIDIA driver with NVML and a compatible MSI-EC driver. Run as the desktop user from the checkout.
+Use Linux with systemd, Python 3.10 or newer, the appropriate NVIDIA driver with NVML and a compatible MSI-EC driver. Run the commands below as the desktop user. In a source checkout, run `./check` first. In the verified Linux x86-64 archive, open the `service/` directory.
 
 ```sh
-./check
 /usr/bin/python3 -IBS coolerbridge.py --configure --preview
 /usr/bin/python3 -IBS coolerbridge.py --check
 ```
@@ -110,7 +109,7 @@ To stop the service, run `sudo systemctl disable --now coolerbridge.service`. Th
 
 On older installations, systemd could start CoolerBridge before the NVIDIA device files appeared. The service then missed the GPU temperature even when `coolerbridge --check` could read it. A missing reading blocks automatic release.
 
-For an existing stock `coolerbridge.service`, [check the device numbers](#start-with-a-read-only-check) first. From the current checkout, use the same desktop account that installed the unit. These commands install the corrected unit for future boots and update the running device filter without losing track of an automatic boost.
+For an existing stock `coolerbridge.service`, [check the device numbers](#start-with-a-read-only-check) first. Use the same desktop account that installed the unit. Run these commands from the current checkout or the `service/` directory in the verified 1.0.0 archive. These commands install the corrected unit for future boots and update the running device filter without losing track of an automatic boost.
 
 ```sh
 mkdir -p .build
