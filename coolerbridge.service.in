@@ -31,8 +31,10 @@ RestrictNamespaces=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 DevicePolicy=closed
-DeviceAllow=/dev/nvidiactl rw
-DeviceAllow=/dev/nvidia0 rw
+# systemd may build the device filter before nvidiactl and nvidia0 exist.
+# Use the GF63 NVIDIA control and GPU device numbers even during early boot.
+DeviceAllow=/dev/char/195:255 rw
+DeviceAllow=/dev/char/195:0 rw
 MemoryMax=128M
 
 [Install]

@@ -144,6 +144,40 @@ class TestHardware(unittest.TestCase):
                 self.assertIsNotNone(self.device.gpu.load())
                 self.assertEqual(loader.call_args.args[0], self.device.gpu.libraries[index])
 
+    def test_nvml_recovers_when_driver_becomes_ready(self):
+        self.write("bus/pci/devices/0000:01:00.0/power/runtime_status", "active")
+        gpu = self.device.gpu
+        with patch.object(gpu, "load") as load:
+            lib = load.return_value
+            lib.nvmlInit_v2.side_effect = [1, 0]
+
+            def handle(bus, out):
+                self.assertEqual(bus, b"0000:01:00.0")
+                adapters.c.cast(out, adapters.c.POINTER(adapters.c.c_void_p))[0] = 1
+                return 0
+
+            def temperature(device, sensor, out):
+                adapters.c.cast(out, adapters.c.POINTER(adapters.c.c_uint))[0] = 35
+                return 0
+
+            lib.nvmlDeviceGetHandleByPciBusId_v2.side_effect = handle
+            lib.nvmlDeviceGetTemperature.side_effect = temperature
+            self.assertIsNone(gpu.read())
+            lib.nvmlShutdown.assert_not_called()
+            self.assertEqual(gpu.read(), 35_000)
+            lib.nvmlShutdown.assert_called_once_with()
+
+    def test_service_allows_only_the_two_nvidia_devices_before_nodes_exist(self):
+        template = (Path(__file__).resolve().parents[1] / "coolerbridge.service.in").read_text()
+        unit = render(template, "/home/test-user", 1001)
+        rules = [line.strip() for line in unit.splitlines()
+                 if line.lstrip().startswith(("DevicePolicy=", "DeviceAllow="))]
+        self.assertCountEqual(rules, [
+            "DevicePolicy=closed",
+            "DeviceAllow=/dev/char/195:0 rw",
+            "DeviceAllow=/dev/char/195:255 rw",
+        ])
+
     def test_service_parameters(self):
         template = (Path(__file__).resolve().parents[1] / "coolerbridge.service.in").read_text()
         unit = render(template, "/home/test-user", 1001)

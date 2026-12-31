@@ -37,6 +37,17 @@ class PolicyTests(unittest.TestCase):
         self.sample(95_000, None)
         self.assertEqual(self.requests, [True])
 
+    def test_gpu_late_at_boot_requires_a_full_cooldown_after_recovery(self):
+        self.sample(95_000, None)
+        for _ in range(120):
+            self.sample(39_000, None)
+        self.assertTrue(self.control.owned)
+        self.assertIsNone(self.control.since)
+        self.cool(90)
+        self.assertEqual(self.requests, [True])
+        self.sample()
+        self.assertEqual(self.requests, [True, False])
+
     def test_core_alone(self):
         self.sample(None, 95_000)
         self.assertEqual(self.requests, [True])

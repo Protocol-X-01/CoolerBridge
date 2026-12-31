@@ -13,6 +13,8 @@ Automatic Cooler Boost for the **MSI Thin GF63 12VE** on Linux. A small Python s
 
 Check [SHA256SUMS](https://github.com/Protocol-X-01/CoolerBridge/releases/download/v1.0.0-preview.1/SHA256SUMS) before extracting. Windows and Mac builds have no publisher signature. The Windows controls have passed simulations. Physical Windows fan control and Mac execution still need hardware tests.
 
+**Linux x86-64** · The preview.1 archive predates the [NVIDIA startup fix](#restore-gpu-readings-after-boot). Use the current checkout for the GF63 service. The standalone monitor is unaffected.
+
 [![Windows preview with simulated readings](windows/preview.png)](windows/)
 
 ![Example boost cycle with CPU and GPU temperatures and the 45-second cooldown](artwork/boost-cycle.svg)
@@ -65,6 +67,8 @@ The JSON temperatures use millidegrees Celsius. Read `cpu_hot_mC` and `gpu_hot_m
 
 The supported adapter matches the product, MS-16R8 board, 16R8IMS1.107 EC firmware, driver link and NVIDIA 10de:28a1 device at 0000:01:00.0. It requires the Linux x86 package thermal zone. There is no generic write mode. Check the [driver notes](drivers/README.md) before moving the same laptop to another distribution. A different machine needs a reviewed [adapter](PORTING.md).
 
+Before installing or updating the GF63 unit, run `stat -c '%n %t:%T' /dev/nvidia0 /dev/nvidiactl`. Confirm the hexadecimal device numbers are `c3:0` and `c3:ff` respectively. Stop if either differs or is missing. The service grants access to those two NVIDIA devices by number so systemd can set up the filter before the driver creates the device files.
+
 ## Desktop tools
 
 The optional GF63 Sensors viewer needs PyGObject, Pycairo, GTK 4 and libadwaita. The **Cooler Boost** indicator checks the kernel every 400 ms. It reports the actual switch as On, Off or Unknown. Temperatures and CSV recording stay at one sample per second. The JSON field `boost` is true, false or null. The CSV field is True, False or empty. The CPU trace is the EC temperature. The service uses the separate CPU package value.
@@ -96,11 +100,30 @@ systemctl status coolerbridge.service --no-pager
 journalctl -b -u coolerbridge.service --no-pager -n 20
 ```
 
-Upgrading from the fixed-temperature CoolerBridge release? Install the four Python files and command above, then run `sudo systemctl restart coolerbridge.service` once to load the new code.
+Upgrading from the fixed-temperature CoolerBridge release? [Update the device filter](#restore-gpu-readings-after-boot) first. Install the four Python files and command above. Once boost is off, run `sudo systemctl restart coolerbridge.service` to load the new code.
 
 The service reads one saved manual preference through a read-only directory mount. It can write only the selected boost attribute under sysfs. It checks the identity, switch and manual intent again before release. A service restart forgets ownership, so an active switch at startup remains under manual control. Use ordinary work to verify operation. Avoid heating a machine deliberately to test a threshold.
 
 To stop the service, run `sudo systemctl disable --now coolerbridge.service`. That leaves the switch as found. To remove its files, remove only the four installed Python files, `/usr/local/bin/coolerbridge` and the unit above, then run `sudo systemctl daemon-reload`. Keep `/etc/coolerbridge.json` if you plan to reinstall. Driver removal is separate.
+
+## Restore GPU readings after boot
+
+On older installations, systemd could start CoolerBridge before the NVIDIA device files appeared. The service then missed the GPU temperature even when `coolerbridge --check` could read it. A missing reading blocks automatic release.
+
+For an existing stock `coolerbridge.service`, [check the device numbers](#start-with-a-read-only-check) first. From the current checkout, use the same desktop account that installed the unit. These commands install the corrected unit for future boots and update the running device filter without losing track of an automatic boost.
+
+```sh
+mkdir -p .build
+/usr/bin/python3 -IBS unit.py "$(id -un)" > .build/coolerbridge.service &&
+    systemd-analyze verify "$PWD/.build/coolerbridge.service" &&
+    sudo install -m 644 .build/coolerbridge.service /etc/systemd/system/ &&
+    sudo systemctl daemon-reload &&
+    sudo systemctl set-property --runtime coolerbridge.service DeviceAllow= \
+        'DeviceAllow=/dev/char/195:0 rw' 'DeviceAllow=/dev/char/195:255 rw'
+journalctl -b -u coolerbridge.service --no-pager -n 10
+```
+
+With the GPU awake, look for a numeric `gpu_mC` in the service log. Automatic boost can release after both readings stay at or below the configured threshold for 45 seconds. Manual boost stays under your control.
 
 ## Tests and provenance
 
